@@ -16,7 +16,7 @@ const VIDEO_CONSTRAINTS: MediaTrackConstraints = {
   frameRate: { ideal: 30 },
   facingMode: 'user',
 };
-const SCREEN_MAX_BITRATE = 8_000_000; // the movie gets most of the bandwidth
+const SCREEN_MAX_BITRATE = 10_000_000; // the movie gets most of the bandwidth
 const SCREEN_AUDIO_BITRATE = 256_000; // stereo movie sound
 const CAM_MAX_BITRATE = 1_500_000; // sharp 720p faces
 
@@ -46,6 +46,36 @@ export function enableStereoOpus(sdp: string) {
   return sdp.replace(new RegExp(`a=fmtp:${pt} ([^\\r\\n]*)`, 'g'), (line, params: string) =>
     params.includes('stereo=1') ? line : `a=fmtp:${pt} ${params};stereo=1;sprop-stereo=1;maxaveragebitrate=510000`,
   );
+}
+
+/**
+ * Chrome's bandwidth estimator starts at ~300 kbps and takes a minute to climb, so the movie looks
+ * like mush at first. Telling the sender (via the description it receives) to start high makes the
+ * picture sharp within a second or two; the estimator still backs off if the link can't take it.
+ */
+export function raiseVideoStartBitrate(sdp: string, startKbps = 5000) {
+  const nl = sdp.includes('\r\n') ? '\r\n' : '\n';
+  const lines = sdp.split(nl);
+  const videoPts = new Set<string>();
+  for (const l of lines) {
+    const m = l.match(/^a=rtpmap:(\d+) (?:VP8|VP9|AV1|H264)\/90000/i);
+    if (m) videoPts.add(m[1]);
+  }
+  const param = `x-google-start-bitrate=${startKbps}`;
+  const hasFmtp = new Set<string>();
+  const out = lines.map((l) => {
+    const m = l.match(/^a=fmtp:(\d+) (.*)$/);
+    if (!m || !videoPts.has(m[1])) return l;
+    hasFmtp.add(m[1]);
+    return m[2].includes('x-google-start-bitrate') ? l : `${l};${param}`;
+  });
+  // Codecs without an fmtp line get one right after their rtpmap.
+  return out
+    .flatMap((l) => {
+      const m = l.match(/^a=rtpmap:(\d+) /);
+      return m && videoPts.has(m[1]) && !hasFmtp.has(m[1]) ? [l, `a=fmtp:${m[1]} ${param}`] : [l];
+    })
+    .join(nl);
 }
 
 export type Connection = 'idle' | 'waiting' | 'connecting' | 'connected' | 'trouble' | 'reconnecting';
@@ -227,6 +257,34 @@ export class CallClient {
   }
 
   // ───────────── screen share ─────────────
+  /**
+   * Chrome only hands over audio with a shared *tab* (or, on Windows, the whole system). On Linux a
+   * shared window/screen has no sound, so grab the sound card's "Monitor of …" input, which carries
+   * whatever the speakers play (a video player, mpv, VLC…), and add it to the share.
+   */
+  private async captureSystemAudio(): Promise<{ track: MediaStreamTrack; dedicated: boolean } | null> {
+    try {
+      const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && /monitor/i.test(d.label));
+      if (!inputs.length) return null;
+      const score = (d: MediaDeviceInfo) => (/movie|watch/i.test(d.label) ? 2 : /hdmi|displayport/i.test(d.label) ? 0 : 1);
+      const pick = [...inputs].sort((a, b) => score(b) - score(a))[0];
+      const s = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          deviceId: { exact: pick.deviceId },
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: { ideal: 2 },
+          sampleRate: { ideal: 48000 },
+        },
+      });
+      const track = s.getAudioTracks()[0];
+      return track ? { track, dedicated: score(pick) === 2 } : null;
+    } catch {
+      return null;
+    }
+  }
+
   async startShare() {
     if (!navigator.mediaDevices?.getDisplayMedia) {
       toast('Screen sharing is not supported in this browser. Use desktop Chrome, Edge or Firefox.');
@@ -240,7 +298,13 @@ export class CallClient {
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: 30, max: 30 }, width: { ideal: 1920, max: 1920 }, height: { ideal: 1080, max: 1080 } },
+        video: {
+          frameRate: { ideal: 30, max: 30 },
+          width: { ideal: 1920, max: 1920 },
+          height: { ideal: 1080, max: 1080 },
+          // Open Chrome's picker on the "Chrome Tab" list: tabs are the only source that carries sound.
+          displaySurface: 'browser',
+        } as MediaTrackConstraints,
         // Movie audio: no voice processing, so music and effects aren't mangled.
         audio: {
           echoCancellation: false,
@@ -271,17 +335,40 @@ export class CallClient {
 
     const [video] = stream.getVideoTracks();
     if (video) {
-      video.contentHint = 'motion';
+      // 'detail' = keep every pixel (resolution over frame rate): sharp movie, which is the whole point.
+      video.contentHint = 'detail';
       video.addEventListener('ended', () => this.stopShare());
+    }
+    let note = '';
+    if (!stream.getAudioTracks().length) {
+      const sys = await this.captureSystemAudio();
+      if (sys) {
+        stream.addTrack(sys.track);
+        if (!sys.dedicated) note = 'Sharing your computer\'s sound. They will also hear their own voice back; see the README (“Movie sound on Linux”) to avoid that.';
+      }
     }
     for (const a of stream.getAudioTracks()) a.contentHint = 'music';
 
     this.set({ localScreen: stream });
     if (this.pc) this.addScreenTracks(stream);
     if (!stream.getAudioTracks().length) {
-      toast('No movie sound is being shared. Share a Chrome tab and turn on "Also share tab audio".', 8000);
-    }
+      const surface = (video?.getSettings() as { displaySurface?: string } | undefined)?.displaySurface;
+      toast(
+        surface === 'browser'
+          ? 'Shared without sound: "Also share tab audio" was off. Open the screen menu → Re-share with sound, and tick it.'
+          : /windows/i.test(navigator.userAgent)
+            ? 'Shared without sound. To include your player\'s sound, choose "Entire screen" and tick "Also share system audio" (windows can\'t carry sound).'
+            : 'Windows and full screens have no sound in Chrome on this system. Share the video\'s Chrome tab instead (screen menu → Re-share with sound), or see the README (“Movie sound on Linux”).',
+        10000,
+      );
+    } else if (note) toast(note, 9000);
     this.sendMeta();
+  }
+
+  /** Stop and immediately open the picker again, e.g. to tick "Also share tab audio" this time. */
+  async restartShare() {
+    this.stopShare();
+    await this.startShare();
   }
 
   stopShare() {
@@ -431,8 +518,12 @@ export class CallClient {
     const screenVideo = this.screenSenders.find((s) => s.track?.kind === 'video');
     const screenAudio = this.screenSenders.find((s) => s.track?.kind === 'audio');
     const high = { priority: 'high', networkPriority: 'high' } as Partial<RTCRtpEncodingParameters>;
-    // "balanced" stops Chrome from collapsing the resolution the moment bandwidth dips.
-    void this.tuneSender(screenVideo, { maxBitrate: SCREEN_MAX_BITRATE, maxFramerate: 30, ...high }, 'balanced');
+    // Never trade resolution for frame rate: a movie at 1080p/24-30fps beats a blurry 60fps one.
+    void this.tuneSender(
+      screenVideo,
+      { maxBitrate: SCREEN_MAX_BITRATE, maxFramerate: 30, scaleResolutionDownBy: 1, ...high },
+      'maintain-resolution',
+    );
     void this.tuneSender(screenAudio, { maxBitrate: SCREEN_AUDIO_BITRATE, ...high });
   }
 
@@ -511,7 +602,7 @@ export class CallClient {
         const collision = description.type === 'offer' && (this.makingOffer || pc.signalingState !== 'stable');
         this.ignoreOffer = !this.polite && collision;
         if (this.ignoreOffer) return;
-        await pc.setRemoteDescription({ type: description.type, sdp: enableStereoOpus(description.sdp ?? '') });
+        await pc.setRemoteDescription({ type: description.type, sdp: raiseVideoStartBitrate(enableStereoOpus(description.sdp ?? '')) });
         if (description.type === 'offer') {
           await pc.setLocalDescription();
           this.signal({ description: pc.localDescription!.toJSON() });

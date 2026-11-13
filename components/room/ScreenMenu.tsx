@@ -22,6 +22,9 @@ type Props = {
   onFullscreen: () => void;
   remoteSharing: boolean;
   localSharing: boolean;
+  /** Our share has no sound track. */
+  localMuted: boolean;
+  onReshare: () => void;
   movieVolume: number;
   onMovieVolume: (v: number) => void;
   voiceVolume: number;
@@ -122,6 +125,12 @@ export function ScreenMenu(p: Props) {
           {p.localSharing && (
             <>
               <div className="menu-sep" />
+              {p.localMuted && (
+                <button className="menu-item" onClick={run(p.onReshare)} id="reshare">
+                  <Icon name="volume" size={18} />
+                  Re-share with sound
+                </button>
+              )}
               <button className="menu-item danger" onClick={run(p.onStopShare)}>
                 <Icon name="shareStop" size={18} />
                 Stop sharing

@@ -238,6 +238,8 @@ export function Room({ roomId, roomExists, iceServers }: Props) {
               onFullscreen={toggleFullscreen}
               remoteSharing={remoteSharing}
               localSharing={!!state.localScreen}
+              localMuted={!!state.localScreen && state.localScreen.getAudioTracks().length === 0}
+              onReshare={() => void client?.restartShare()}
               movieVolume={movieVolume}
               onMovieVolume={setMovieVolume}
               voiceVolume={voiceVolume}

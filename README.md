@@ -54,6 +54,18 @@ Open the page and click **Create a room**. The next screen shows the room ID, pa
 
 > Some streaming sites (Netflix, Prime, Disney+) block screen capture with DRM, so they show up as a black screen. Turning off *hardware acceleration* in Chrome sometimes helps; local video files and most other sites work fine.
 
+### Movie sound on Linux (video player or whole screen)
+
+Chrome only shares sound with a *tab* (or, on Windows, the whole system). When you share a window or
+screen on Linux, Watch Together falls back to capturing your sound card's **"Monitor of …"** input, so
+VLC, mpv or anything else you play is heard on the other side. Allow the microphone prompt once so
+Chrome can list that device.
+
+That monitor also contains the other person's voice, so they would hear themselves. To share only the
+player's sound, run `scripts/movie-audio.sh` once per login, pick **Movie** as the player's output
+(e.g. in `pavucontrol` → Playback) and share as usual. The app picks the *Monitor of Movie* input
+automatically. `scripts/movie-audio.sh off` removes it.
+
 ## Using it over the internet
 
 Browsers only allow camera and screen sharing on **https** (or `localhost`), so for her to join from her own home you need to put this online:
