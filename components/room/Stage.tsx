@@ -22,7 +22,16 @@ type Props = {
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-const initial = (name?: string | null) => (name || '?').trim().charAt(0).toUpperCase() || '?';
+export const initial = (name?: string | null) => (name || '?').trim().charAt(0).toUpperCase() || '?';
+
+/** The other person's camera stream, and whether its picture is actually on. */
+export function remoteCam({ peer, remoteMeta: m, remoteStreams }: CallState) {
+  let stream: MediaStream | null = null;
+  if (peer) {
+    stream = m.camera ? (remoteStreams[m.camera] ?? null) : (Object.values(remoteStreams).find((s) => s.id !== m.screen) ?? null);
+  }
+  return { stream, visible: !!stream && m.camOn && stream.getVideoTracks().length > 0 };
+}
 
 export function Stage({ state, name, layout, facesHidden, floatPos, setFloatPos, movieVolume, voiceVolume, onBlocked, inviteLink }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -34,13 +43,7 @@ export function Stage({ state, name, layout, facesHidden, floatPos, setFloatPos,
   // Their screen if they're sharing, otherwise a local preview of yours.
   const screenStream = remoteSharing ? (remoteStreams[m.screen!] ?? null) : localScreen;
 
-  let camStream: MediaStream | null = null;
-  if (peer) {
-    camStream = m.camera
-      ? (remoteStreams[m.camera] ?? null)
-      : (Object.values(remoteStreams).find((s) => s.id !== m.screen) ?? null);
-  }
-  const remoteCamVisible = !!camStream && m.camOn && camStream.getVideoTracks().length > 0;
+  const { stream: camStream, visible: remoteCamVisible } = remoteCam(state);
 
   // In Cinema the faces float over the movie; in Faces the movie floats over the faces.
   const floating: 'faces' | 'screen' | null =

@@ -102,12 +102,29 @@ label.field { display: grid; gap: 6px; font-size: 13px; color: var(--text-2); }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; text-decoration: none; }
 .brand-mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--text); color: #09090b; }
 
-/* ───────────── home ───────────── */
-.home { min-height: 100%; display: grid; grid-template-rows: 1fr auto; padding: 24px; }
-.home-inner { width: min(380px, 100%); margin: auto; display: grid; gap: 28px; padding: 48px 0; }
-.home-head { display: grid; gap: 14px; }
-.home-head h1 { font-size: 26px; line-height: 1.25; margin-top: 12px; }
-.home-head .lead { color: var(--text-2); font-size: 15px; }
+/* ───────────── home: copy + forms beside the live demo, three features below ───────────── */
+.home { min-height: 100%; display: grid; align-content: start; gap: 72px; width: min(1200px, 100%); margin: 0 auto; padding: 56px 24px 32px; }
+.home-hero { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); align-items: center; gap: 56px; }
+.home-copy { display: grid; gap: 20px; }
+.home-copy h1 { font-size: 34px; line-height: 1.15; letter-spacing: -0.02em; margin-top: 16px; }
+.home-copy .lead { color: var(--text-2); font-size: 15px; margin-bottom: 8px; }
+.home-demo { min-width: 0; }
+.home-features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.feature { display: grid; gap: 6px; align-content: start; }
+.feature-still { margin-bottom: 12px; }
+.feature h2 { font-size: 15px; }
+.feature p { color: var(--text-2); font-size: 13px; }
+.home-foot { text-align: center; color: var(--text-3); font-size: 12px; padding-top: 8px; }
+@media (max-width: 1000px) {
+  .home { gap: 56px; padding-top: 40px; }
+  .home-hero { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .home-copy { width: min(420px, 100%); }
+  .home-features { grid-template-columns: minmax(0, 1fr); width: min(460px, 100%); margin: 0 auto; }
+}
+@media (max-width: 480px) {
+  .home { padding: 28px 16px 24px; }
+  .home-copy h1 { font-size: 28px; }
+}
 .stack { display: grid; gap: 10px; }
 .home-forms { gap: 20px; }
 .or { display: flex; align-items: center; gap: 12px; color: var(--text-3); font-size: 12px; }
@@ -360,6 +377,21 @@ input.share-value { height: auto; padding: 0; border: 0; background: none; font-
 .toast.out { opacity: 0; }
 @keyframes toastIn { from { transform: translateY(6px); opacity: 0; } }
 
+/* ───────────── pop-out: both faces in an always-on-top window ───────────── */
+.popout-body { background: #000; overflow: hidden; }
+.popout { position: fixed; inset: 0; display: flex; padding: 4px; }
+.popout-faces { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+/* Drag the window wide and the faces sit side by side. */
+@media (min-aspect-ratio: 5/4) { .popout-faces { flex-direction: row; } }
+.popout .face { flex: 1 1 0; min-width: 0; min-height: 0; aspect-ratio: auto; border-radius: 8px; }
+.popout .name-tag { left: 6px; bottom: 6px; height: 20px; padding: 0 6px; font-size: 11px; }
+.popout .tile .avatar span { font-size: 18px; width: 44px; }
+.popout-bar {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px;
+  border-radius: 12px; background: rgba(9, 9, 11, .75); backdrop-filter: blur(8px); opacity: 0; transition: opacity .15s;
+}
+.popout:hover .popout-bar, .popout-bar:focus-within { opacity: 1; }
+
 /* ───────────── small screens ───────────── */
 @media (max-width: 760px) {
   .bar { grid-template-columns: auto 1fr; height: auto; padding: 10px 12px; gap: 10px; }
@@ -371,3 +403,7 @@ input.share-value { height: auto; padding: 0; border: 0; background: none; font-
 @media (max-aspect-ratio: 1/1) {
   .stage.no-screen .faces, .stage.layout-faces.has-screen .faces { grid-template-columns: 1fr; align-content: center; }
 }
+
+/* Space for the landing hero while it loads (same shapes as its wide and phone designs) */
+.hero-slot { width: 100%; max-width: 720px; aspect-ratio: 720 / 440; }
+@media (max-width: 680px) { .hero-slot { max-width: 358px; aspect-ratio: 358 / 290; margin: 0 auto; } }

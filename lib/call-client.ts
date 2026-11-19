@@ -20,6 +20,12 @@ const SCREEN_MAX_BITRATE = 10_000_000; // the movie gets most of the bandwidth
 const SCREEN_AUDIO_BITRATE = 256_000; // stereo movie sound
 const CAM_MAX_BITRATE = 1_500_000; // sharp 720p faces
 
+/** Chrome/Edge 141+ on macOS and Windows can drop this page's own sound from a system-audio capture. */
+function restrictOwnAudioSupported() {
+  const c = navigator.mediaDevices?.getSupportedConstraints?.() as Record<string, boolean> | undefined;
+  return !!c?.restrictOwnAudio;
+}
+
 /** Prefer VP9 for every video stream: noticeably sharper than VP8 at the same bitrate. */
 function preferVp9(transceiver: RTCRtpTransceiver | undefined) {
   const caps = typeof RTCRtpReceiver !== 'undefined' ? RTCRtpReceiver.getCapabilities('video')?.codecs : undefined;
@@ -121,6 +127,27 @@ export const INITIAL_STATE: CallState = {
 
 let nextId = 1;
 
+const JOIN_TIMEOUT_MS = 15_000;
+/** If the video link isn't up after this long, the network probably needs a TURN relay. */
+const SLOW_CONNECT_MS = 15_000;
+/** A dropped link that hasn't come back by itself after this long gets an ICE restart. */
+const ICE_RESTART_AFTER_MS = 3_000;
+
+/** Stable for this tab (survives reconnects and refreshes), so a rejoin replaces our own stale seat. */
+function tabClientId() {
+  const key = 'wt:cid';
+  try {
+    let id = sessionStorage.getItem(key);
+    if (!id) {
+      id = crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+      sessionStorage.setItem(key, id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Owns the socket, the local media and the RTCPeerConnection for one room.
  * React reads it through subscribe/getSnapshot (useSyncExternalStore).
@@ -142,13 +169,19 @@ export class CallClient {
   private chatOpen = false;
   private name = '';
   private password = '';
+  private readonly clientId = tabClientId();
+  private iceRestartTimer: ReturnType<typeof setTimeout> | undefined;
+  private slowConnectTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     readonly roomId: string,
     private readonly iceServers: RTCIceServer[],
   ) {
     this.state = { ...INITIAL_STATE, localCam: this.localCam };
-    this.socket = io({ autoConnect: false });
+    // Connect right away (while the lobby is still showing) so "Join" is instant, and go straight to
+    // WebSocket instead of starting with slow HTTP long-polling (several extra round trips through
+    // a tunnel). Polling is still used if WebSockets are blocked.
+    this.socket = io({ transports: ['websocket', 'polling'], tryAllTransports: true });
     this.wireSocket();
   }
 
@@ -312,7 +345,12 @@ export class CallClient {
           autoGainControl: false,
           channelCount: { ideal: 2 },
           sampleRate: { ideal: 48000 },
-        },
+          // Echo fix: when a whole screen or window is shared, the "system audio" also contains the
+          // other person's voice, which this very tab is playing. This tells the browser to leave out
+          // everything this page plays, so they never hear themselves back. (No effect on tab shares,
+          // which carry only that tab's sound anyway.)
+          ...(restrictOwnAudioSupported() ? { restrictOwnAudio: true } : {}),
+        } as MediaTrackConstraints,
         // Chrome-specific capture hints (not yet in lib.dom typings).
         ...({
           selfBrowserSurface: 'exclude',
@@ -340,6 +378,14 @@ export class CallClient {
       video.addEventListener('ended', () => this.stopShare());
     }
     let note = '';
+    const surface = (video?.getSettings() as { displaySurface?: string } | undefined)?.displaySurface;
+    const [shareAudio] = stream.getAudioTracks();
+    if (shareAudio && surface && surface !== 'browser' && !(await this.excludeOwnAudio(shareAudio))) {
+      // System audio that still contains the voice we're playing: they would hear their own echo.
+      note =
+        'Heads-up: this browser can\'t keep their voice out of your shared system sound, so they may hear an echo. ' +
+        'Update Chrome/Edge, wear headphones, or share the video\'s Chrome tab instead.';
+    }
     if (!stream.getAudioTracks().length) {
       const sys = await this.captureSystemAudio();
       if (sys) {
@@ -352,7 +398,6 @@ export class CallClient {
     this.set({ localScreen: stream });
     if (this.pc) this.addScreenTracks(stream);
     if (!stream.getAudioTracks().length) {
-      const surface = (video?.getSettings() as { displaySurface?: string } | undefined)?.displaySurface;
       toast(
         surface === 'browser'
           ? 'Shared without sound: "Also share tab audio" was off. Open the screen menu → Re-share with sound, and tick it.'
@@ -363,6 +408,23 @@ export class CallClient {
       );
     } else if (note) toast(note, 9000);
     this.sendMeta();
+  }
+
+  /**
+   * Makes sure the shared system audio leaves out what this page plays (the other person's voice).
+   * Returns false when the browser can't do that.
+   */
+  private async excludeOwnAudio(track: MediaStreamTrack) {
+    if (!restrictOwnAudioSupported()) return false;
+    const applied = () => (track.getSettings() as { restrictOwnAudio?: boolean }).restrictOwnAudio === true;
+    if (applied()) return true;
+    try {
+      await track.applyConstraints({ ...track.getConstraints(), restrictOwnAudio: true } as MediaTrackConstraints);
+    } catch {
+      /* not adjustable after capture in this browser */
+    }
+    // Browsers that support the constraint but don't report it in getSettings() are trusted.
+    return applied() || !('restrictOwnAudio' in track.getSettings());
   }
 
   /** Stop and immediately open the picker again, e.g. to tick "Also share tab audio" this time. */
@@ -431,10 +493,15 @@ export class CallClient {
     this.listeners.clear();
   }
 
-  private emitJoin() {
-    return new Promise<JoinResponse>((resolve) => {
-      this.socket.emit('join', { roomId: this.roomId, password: this.password, name: this.name }, resolve);
-    });
+  private async emitJoin(): Promise<JoinResponse> {
+    try {
+      return await this.socket
+        .timeout(JOIN_TIMEOUT_MS)
+        .emitWithAck('join', { roomId: this.roomId, password: this.password, name: this.name, clientId: this.clientId });
+    } catch {
+      // Without a timeout a dead connection left "Joining…" spinning forever.
+      return { error: 'Could not reach the server. Check your internet connection and try again.' };
+    }
   }
 
   private onJoined(res: Extract<JoinResponse, { ok: true }>) {
@@ -477,6 +544,15 @@ export class CallClient {
       const res = await this.emitJoin();
       if ('error' in res) toast(res.error, 8000);
       else this.onJoined(res);
+    });
+
+    // The same room was opened in another tab (e.g. a duplicated tab) and took over our seat.
+    s.on('replaced', () => {
+      this.joined = false;
+      this.stopShare();
+      this.closePeer();
+      this.set({ phase: 'left', peer: null, remoteMeta: emptyMeta(), remoteStreams: {}, connection: 'idle' });
+      toast('You joined this room from another tab, so this one left the call.', 8000);
     });
 
     s.on('chat', ({ name, text }) => this.addChat(name, text, false));
@@ -528,6 +604,8 @@ export class CallClient {
   }
 
   private closePeer() {
+    clearTimeout(this.iceRestartTimer);
+    clearTimeout(this.slowConnectTimer);
     if (this.pc) {
       this.pc.ontrack = this.pc.onicecandidate = this.pc.onnegotiationneeded = null;
       this.pc.onconnectionstatechange = this.pc.onsignalingstatechange = null;
@@ -578,9 +656,24 @@ export class CallClient {
       }
     };
     pc.onconnectionstatechange = () => {
+      clearTimeout(this.iceRestartTimer);
       if (pc.connectionState === 'failed') pc.restartIce();
+      else if (pc.connectionState === 'disconnected') {
+        // Chrome waits ~30s before calling a dropped link "failed"; try a new route much sooner.
+        this.iceRestartTimer = setTimeout(() => {
+          if (this.pc === pc && pc.connectionState === 'disconnected') pc.restartIce();
+        }, ICE_RESTART_AFTER_MS);
+      } else if (pc.connectionState === 'connected') clearTimeout(this.slowConnectTimer);
       this.updateConnection();
     };
+    this.slowConnectTimer = setTimeout(() => {
+      if (this.pc === pc && pc.connectionState !== 'connected') {
+        toast(
+          'Still connecting… Your networks may block a direct connection. Try another network (e.g. a phone hotspot), or add a TURN server (see the README: "If it gets stuck on Connecting…").',
+          12000,
+        );
+      }
+    }, SLOW_CONNECT_MS);
     pc.onsignalingstatechange = () => {
       if (pc.signalingState === 'stable') this.tuneSenders();
     };

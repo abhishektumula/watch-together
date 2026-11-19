@@ -15,7 +15,8 @@ export type SignalPayload =
   | { candidate: RTCIceCandidateInit }
   | { meta: MediaMeta };
 
-export type JoinRequest = { roomId: string; password: string; name: string };
+/** clientId identifies one browser tab across reconnects, so a rejoin replaces its own stale seat. */
+export type JoinRequest = { roomId: string; password: string; name: string; clientId?: string };
 export type JoinResponse = { ok: true; peer: PeerInfo | null; polite: boolean } | { error: string };
 
 export type ChatMessage = { name: string; text: string; ts: number };
@@ -26,6 +27,8 @@ export interface ServerToClientEvents {
   signal: (data: SignalPayload) => void;
   chat: (msg: ChatMessage) => void;
   reaction: (emoji: string) => void;
+  /** This connection was taken over by the same tab reconnecting (or a duplicated tab). */
+  replaced: () => void;
 }
 
 export interface ClientToServerEvents {

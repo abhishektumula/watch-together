@@ -31,6 +31,8 @@ type Props = {
   onVoiceVolume: (v: number) => void;
   peerName: string;
   onStopShare: () => void;
+  popOutOpen: boolean;
+  onPopOut: () => void;
   onOpenChange: (open: boolean) => void;
 };
 
@@ -131,6 +133,11 @@ export function ScreenMenu(p: Props) {
                   Re-share with sound
                 </button>
               )}
+              <button className="menu-item" onClick={run(p.onPopOut)} id="popOut" title="Both cameras in a small window that floats over every app, even a full-screen movie">
+                <Icon name="popOut" size={18} />
+                {p.popOutOpen ? 'Close pop-out' : 'Pop out faces'}
+                <span className="kbd">P</span>
+              </button>
               <button className="menu-item danger" onClick={run(p.onStopShare)}>
                 <Icon name="shareStop" size={18} />
                 Stop sharing

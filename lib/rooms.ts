@@ -13,7 +13,7 @@ export type Room = {
   salt: Buffer;
   hash: Buffer;
   lastActive: number;
-  members: Map<string, { name: string }>;
+  members: Map<string, { name: string; clientId: string }>;
 };
 
 type Store = {
@@ -88,7 +88,7 @@ export function cleanup() {
  * ICE_SERVERS='[{"urls":"turn:host:3478","username":"u","credential":"p"}]'
  */
 export function getIceServers(): RTCIceServer[] {
-  const fallback = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+  const fallback = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
   if (!process.env.ICE_SERVERS) return fallback;
   try {
     return JSON.parse(process.env.ICE_SERVERS);

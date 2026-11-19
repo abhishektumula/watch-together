@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { CopyButton } from '@/components/CopyButton';
 import { Icon } from '@/components/Icon';
 
-const REACTIONS = ['❤️', '😂', '😮', '😢', '😱', '🔥', '👏', '🍿'];
+const REACTIONS = ['❤️', '😂', '😮', '😢', '😱', '🔥', '👏', '🍿', '🙈', '😏', '🖕'];
 
 export type StatusKind = 'good' | 'bad' | 'pending' | '';
 
@@ -15,6 +15,8 @@ type Props = {
   micOn: boolean;
   camOn: boolean;
   sharing: boolean;
+  popOutOpen: boolean;
+  onPopOut: () => void;
   shareBlockedBy: string | null;
   fullscreen: boolean;
   chatOpen: boolean;
@@ -95,6 +97,16 @@ export function Controls(p: Props) {
       </div>
 
       <div className="bar-right">
+        {p.sharing && (
+          <button
+            id="popOutBtn"
+            className={`icon-btn plain${p.popOutOpen ? ' active' : ''}`}
+            onClick={p.onPopOut}
+            title={p.popOutOpen ? 'Close pop-out (P)' : 'Pop out faces: float both cameras over every app (P)'}
+          >
+            <Icon name="popOut" />
+          </button>
+        )}
         <button id="inviteBtn" className="icon-btn plain" onClick={p.onInvite} title="Invite">
           <Icon name="userPlus" />
         </button>

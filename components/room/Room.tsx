@@ -10,6 +10,7 @@ import { ChatPanel } from './ChatPanel';
 import { Controls, type StatusKind } from './Controls';
 import { InviteDialog } from './InviteDialog';
 import { Lobby } from './Lobby';
+import { PopOutFaces, usePopOut } from './PopOut';
 import { LAYOUTS, usePersistent, type FloatPositions, type Layout } from './prefs';
 import { ScreenMenu } from './ScreenMenu';
 import { Stage } from './Stage';
@@ -123,7 +124,15 @@ export function Room({ roomId, roomExists, iceServers }: Props) {
     else if (!remoteSharing) void client.startShare();
   }, [client, state.localScreen, remoteSharing]);
 
+  // Pop-out: only for the person sharing, so it closes when the share ends.
+  const popOut = usePopOut();
+  const sharing = !!state.localScreen;
+  useEffect(() => {
+    if (!sharing || state.phase !== 'call') popOut.close();
+  }, [sharing, state.phase, popOut.close]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const leave = () => {
+    popOut.close();
     client?.leave();
     if (document.fullscreenElement) void document.exitFullscreen();
   };
@@ -142,6 +151,7 @@ export function Room({ roomId, roomExists, iceServers }: Props) {
     else if (k === 'c') setChatOpen((o) => !o);
     else if (k === 'l') setLayout(LAYOUTS[(LAYOUTS.indexOf(layout) + 1) % LAYOUTS.length]);
     else if (k === 'h' && hasScreen) setFacesHidden((h) => !h);
+    else if (k === 'p' && state.localScreen) popOut.toggle();
     else return;
     e.preventDefault();
   };
@@ -246,6 +256,8 @@ export function Room({ roomId, roomExists, iceServers }: Props) {
               onVoiceVolume={setVoiceVolume}
               peerName={state.peer?.name ?? 'Their'}
               onStopShare={() => client?.stopShare()}
+              popOutOpen={!!popOut.win}
+              onPopOut={popOut.toggle}
               onOpenChange={(open) => {
                 openMenus.current.screen = open;
                 if (open) poke();
@@ -274,6 +286,8 @@ export function Room({ roomId, roomExists, iceServers }: Props) {
         micOn={state.micOn}
         camOn={state.camOn}
         sharing={!!state.localScreen}
+        popOutOpen={!!popOut.win}
+        onPopOut={popOut.toggle}
         shareBlockedBy={remoteSharing ? (state.peer?.name ?? 'They') : null}
         fullscreen={fullscreen}
         chatOpen={chatOpen}
@@ -290,6 +304,17 @@ export function Room({ roomId, roomExists, iceServers }: Props) {
           openMenus.current.reactions = open;
         }}
       />
+
+      {popOut.win && (
+        <PopOutFaces
+          win={popOut.win}
+          state={state}
+          name={name}
+          onMic={() => client?.setMic(!state.micOn)}
+          onCam={() => client?.setCam(!state.camOn)}
+          onClose={popOut.close}
+        />
+      )}
 
       <InviteDialog open={inviteOpen} link={inviteLink} roomId={roomId} password={password} onClose={() => setInviteOpen(false)} />
     </section>

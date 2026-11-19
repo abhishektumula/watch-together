@@ -12,6 +12,8 @@ A private video room for exactly two people. One of you shares a movie, and **bo
   - **Strip**: movie on top, faces in a row underneath.
   - **Faces**: you two big, the movie small in a corner.
 - **Fullscreen keeps the faces**: fullscreen applies to the whole stage, not just the video, and the controls fade out.
+- **Pop-out faces (sharer only)**: a small always-on-top window with both cameras that floats over every app and every macOS Space, so it stays visible over a movie playing full screen in QuickTime, VLC or another tab. Open it from the bar button, the screen menu or `P`; resize it wide for side-by-side faces. Hover it for mute / camera / close. It closes when you stop sharing. Needs desktop Chrome/Edge 116+.
+- **No echo when sharing a screen or window**: system audio from a whole-screen or window share normally includes the other person's voice coming out of your speakers, so they hear themselves. Watch Together asks the browser to leave out this tab's own sound (`restrictOwnAudio`, Chrome/Edge 141+ on macOS and Windows), so only the movie goes back. Older browsers show a warning instead.
 - **The sharer stays in the room**: when you share a Chrome tab, the browser stays on the Watch Together tab (no jumping to the movie tab), so you watch the same layout they do.
 - **Movie sound** is shared along with the picture (Chrome/Edge tab audio), with separate volume sliders for *movie* and *their voice*.
 - **Quality**: VP9 video for everything (sharper than VP8 at the same bandwidth); the movie is captured at up to 1080p30 and may use up to 8 Mbps, with Chrome told to keep the resolution up when bandwidth dips; faces get up to 1.5 Mbps at 720p; movie sound is sent as **stereo Opus at up to 256 kbps** instead of WebRTC's default mono voice quality.
@@ -43,6 +45,7 @@ Open the page and click **Create a room**. The next screen shows the room ID, pa
 | `H` | Hide / show faces (while sharing) |
 | `F` | Fullscreen |
 | `C` | Chat |
+| `P` | Pop out faces (while you share) |
 
 ## How to share a movie with sound
 
@@ -70,7 +73,7 @@ automatically. `scripts/movie-audio.sh off` removes it.
 
 Browsers only allow camera and screen sharing on **https** (or `localhost`), so for her to join from her own home you need to put this online:
 
-- **Quickest (from your laptop)**: `bun start`, then in another terminal run
+- **Quickest (from your laptop)**: `bun run build && bun start` (use production mode, not `bun run dev`, when someone joins over the internet: dev mode sends ~5× more JavaScript and compiles each page on first visit, which feels very slow through a tunnel), then in another terminal run
   `bunx cloudflared tunnel --url http://localhost:3000` (or `ngrok http 3000`) and send her the `https://…` link.
 - **Always on**: deploy to any Node host that supports long-running servers and WebSockets (Render, Railway, Fly.io, a small VPS). Install Bun on the host (or use the `oven/bun` Docker image); build command `bun install && bun run build`, start command `bun start`.
   **Vercel won't work**: its serverless functions can't keep the WebSocket connections that the custom server needs.
@@ -105,7 +108,8 @@ components/HomeForms.tsx        Create / join forms
 components/room/Room.tsx        Lobby → call → left; fullscreen, shortcuts, preferences
 components/room/Stage.tsx       The four layouts + draggable/resizable floating tiles
 components/room/Controls.tsx    Bottom bar: room ID, status, mic, camera, share, reactions, leave, invite, chat, fullscreen
-components/room/ScreenMenu.tsx  Floating screen-share menu: layouts, faces, volume, fullscreen, stop sharing
+components/room/ScreenMenu.tsx  Floating screen-share menu: layouts, faces, volume, fullscreen, pop-out, stop sharing
+components/room/PopOut.tsx      Always-on-top faces window (Document Picture-in-Picture)
 components/Icon.tsx             Line icon set
 components/room/…               Lobby, ChatPanel, InviteDialog, ShareDetails, VideoView
 app/globals.css                 Theme and layout CSS

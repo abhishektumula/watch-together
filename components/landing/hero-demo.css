@@ -1,0 +1,357 @@
+/* Landing hero: Watch Together's call screen. Scoped under .wh (the Stage's wrapper). */
+
+.wh .ss-stage {
+  overflow: hidden;
+  /* The page is the ground: no plate behind the window */
+  background: transparent;
+  --ss-font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  --ss-accent: #fafafa;
+  --ss-chrome: #18181b;
+}
+
+/* Inset top, left and bottom by one gutter; off the right, where only the chat column is cut */
+.wh-win {
+  position: absolute;
+  left: 44px;
+  top: 44px;
+  width: 860px;
+  height: 352px;
+  /* Shadows don't show on black: depth from a lighter step and a hairline */
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.08), 0 24px 60px -12px rgb(0 0 0 / 0.8);
+}
+.wh .ss-stage[data-layout='compact'] .wh-win {
+  left: 16px;
+  top: 16px;
+  width: 400px;
+  height: 258px;
+}
+
+.wh-body {
+  display: flex;
+  flex-direction: column;
+  background: #09090b;
+}
+
+.wh-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ───── the call's stage ───── */
+.wh-stage {
+  position: relative;
+  flex: none;
+  width: 540px;
+}
+.wh .ss-stage[data-layout='compact'] .wh-stage {
+  width: 342px;
+}
+/* The phone crop shows only the call; the room chip and status stay off */
+.wh .ss-stage[data-layout='compact'] .wh-status {
+  opacity: 0;
+}
+.wh-status {
+  transition: opacity 0.2s;
+}
+/* The phone's screen is shorter: the popcorn fades before it reaches the top */
+.wh .ss-stage[data-layout='compact'] .wh-burst {
+  --rise: -78px;
+}
+
+.wh-screen {
+  position: absolute;
+  inset: 12px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #000;
+  opacity: 0;
+  transform: scale(0.985);
+  will-change: transform;
+  transition:
+    opacity 0.6s cubic-bezier(0.25, 0.8, 0.25, 1),
+    transform 0.8s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+.wh-stage[data-sharing] .wh-screen {
+  opacity: 1;
+  transform: none;
+}
+.wh-screen img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* One element per face: it travels and shrinks between the two layouts by a transform */
+.wh-face {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #18181b;
+  transform-origin: 0 0;
+  will-change: transform;
+  transition:
+    transform 0.85s cubic-bezier(0.45, 0, 0.1, 1),
+    border-radius 0.85s cubic-bezier(0.45, 0, 0.1, 1),
+    box-shadow 0.85s cubic-bezier(0.45, 0, 0.1, 1);
+}
+.wh-stage[data-sharing] .wh-face {
+  /* Drawn at full size, so the shadow is too: it scales down with the tile */
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.55), 0 0 0 2px rgb(255 255 255 / 0.14);
+}
+.wh-face[data-self] {
+  background: #1f1f23;
+}
+.wh-face[data-self] .wh-avatar {
+  background: #3f3f46;
+  color: #fafafa;
+}
+
+.wh-tag {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: rgb(9 9 11 / 0.6);
+  color: #fafafa;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  /* Back only once the tile has grown again */
+  transition: opacity 0.3s 0.6s;
+}
+/* Small floating faces drop their tags rather than cram them in */
+.wh-stage[data-sharing] .wh-tag {
+  opacity: 0;
+  transition-delay: 0s;
+}
+
+.wh-burst {
+  --rise: -150px;
+  position: absolute;
+  left: 34%;
+  bottom: 18px;
+  font-size: 30px;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+.wh-burst[data-on] {
+  animation: wh-rise 2.6s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
+}
+
+/* ───── chat column (cut by the stage's right edge) ───── */
+.wh-chat {
+  flex: none;
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid rgb(255 255 255 / 0.08);
+  background: #121214;
+}
+.wh-chat-head {
+  margin: 0 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  color: #fafafa;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.wh-msgs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+}
+/* The composer closes the column, so the thread sits on it like a real chat */
+.wh-composer {
+  flex: none;
+  height: 36px;
+  margin: 0 14px 14px;
+  border-radius: 8px;
+  background: #1a1a1d;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.wh-bar {
+  height: 7px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.1);
+}
+.wh-bar--mine {
+  background: rgb(255 255 255 / 0.07);
+}
+/* Messages as plain lines on the panel, on the header's left edge */
+.wh-msg {
+  display: grid;
+  gap: 2px;
+  margin-top: 4px;
+  color: #fafafa;
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.wh-msg b {
+  color: #a1a1aa;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* ───── bottom bar ───── */
+.wh-controls {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 60px;
+  padding: 0 16px;
+  border-top: 1px solid rgb(255 255 255 / 0.06);
+}
+.wh .ss-stage[data-layout='compact'] .wh-controls {
+  height: 52px;
+}
+
+.wh-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #a1a1aa;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.wh-chip {
+  margin-right: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #1a1a1d;
+  color: #fafafa;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 11px;
+}
+.wh-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+}
+
+.wh-buttons {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  gap: 10px;
+  transform: translate(-50%, -50%);
+}
+.wh .ss-stage[data-layout='compact'] .wh-buttons {
+  /* Centered on the visible part of the window, which the stage cuts at 342px */
+  left: 171px;
+  gap: 8px;
+}
+.wh .ss-stage[data-layout='compact'] .wh-reactions {
+  /* Centered on the row, so it opens well inside the narrow stage */
+  bottom: calc(50% + 28px);
+  left: 171px;
+}
+.wh-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #232327;
+  color: #fafafa;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.wh .ss-stage[data-layout='compact'] .wh-btn {
+  width: 36px;
+  height: 36px;
+}
+.wh-btn[data-hover] {
+  background: #2a2a2f;
+}
+.wh-btn[data-active] {
+  background: #fafafa;
+  color: #09090b;
+}
+.wh-btn.wh-leave {
+  width: 56px;
+  border-radius: 20px;
+  background: #ef4444;
+}
+.wh .ss-stage[data-layout='compact'] .wh-btn.wh-leave {
+  width: 48px;
+}
+
+.wh-btn[data-target='share'] {
+  display: grid;
+  grid-template-areas: 'glyph';
+}
+.wh-glyph {
+  grid-area: glyph;
+  display: grid;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.wh-glyph[data-on] {
+  opacity: 1;
+}
+
+/* Centered over the reaction button: the bar's center plus that button's offset in the row */
+.wh-reactions {
+  position: absolute;
+  bottom: calc(50% + 30px);
+  left: calc(50% + 47px);
+  display: flex;
+  gap: 2px;
+  margin-left: -106px;
+  padding: 5px;
+  --ss-popover-bg: #1a1a1d;
+  border-radius: 12px;
+}
+.wh-reaction {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 18px;
+  line-height: 1;
+  transition: background 0.15s;
+}
+.wh-reaction[data-hover] {
+  background: #2a2a2f;
+}
+
+@keyframes wh-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-18px, var(--rise)) scale(1.1);
+  }
+}

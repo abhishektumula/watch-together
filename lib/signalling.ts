@@ -13,6 +13,10 @@ export function attachSignalling(httpServer: HttpServer) {
     maxHttpBufferSize: 1e6,
     // Leave other WebSocket upgrades (Next.js dev HMR) alone.
     destroyUpgrade: false,
+    // Notice a vanished browser (closed laptop, lost Wi-Fi) in ~20s instead of the default ~45s,
+    // so its seat frees up and the other person sees it leave.
+    pingInterval: 10000,
+    pingTimeout: 10000,
   });
 
   io.on('connection', (socket) => {
@@ -44,11 +48,27 @@ export function attachSignalling(httpServer: HttpServer) {
         recordFailure(ip);
         return ack({ error: 'Wrong password.' });
       }
+      // Same tab coming back after a network drop while its old connection hasn't timed out yet:
+      // drop that ghost instead of telling it the room is full.
+      const clientId = String(req?.clientId ?? '').slice(0, 64);
+      if (clientId) {
+        for (const [id, m] of room.members) {
+          if (m.clientId !== clientId || id === socket.id) continue;
+          const ghost = io.sockets.sockets.get(id);
+          if (ghost) {
+            ghost.emit('replaced');
+            ghost.disconnect(true); // runs its leave(): frees the seat and tells the other person
+          } else {
+            room.members.delete(id);
+            socket.to(roomId).emit('peer-left', { id });
+          }
+        }
+      }
       if (room.members.size >= MAX_MEMBERS) return ack({ error: 'This room already has two people in it.' });
 
       const name = cleanName(req?.name);
       const existing = [...room.members].map(([id, m]) => ({ id, name: m.name }));
-      room.members.set(socket.id, { name });
+      room.members.set(socket.id, { name, clientId });
       room.lastActive = Date.now();
       socket.join(roomId);
       socket.data.roomId = roomId;
